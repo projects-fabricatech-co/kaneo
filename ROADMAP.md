@@ -2,7 +2,8 @@
 
 O produto está funcional de ponta a ponta: cadastro, loja, programa, carimbo,
 cartão público, prêmio, validação, cupons, painel, planos com Stripe em BRL,
-landing e os textos jurídicos. Este documento é o que **não** está feito.
+landing, os textos jurídicos e o console do dono. Este documento é o que
+**não** está feito.
 
 Cada item diz o que é, por que não foi feito ainda, e como saber que acabou.
 Nada aqui é especulação: os itens de segurança vieram de uma auditoria com
@@ -93,18 +94,18 @@ Não há Content-Security-Policy nas páginas públicas.
 
 ---
 
-## Jurídico — aberto
+## Jurídico
 
-### J1 · Preencher a identidade da empresa — **bloqueia a publicação**
+### ~~J1 · Preencher a identidade da empresa~~ — **feito**
 
-`content/legal/identidade.ts` tem `TODO` em razão social, CNPJ, endereço,
-encarregado e foro. Enquanto houver, as duas páginas exibem um aviso visível de
-que o texto não deve ser considerado publicado — de propósito: **uma política que
-não identifica o controlador não identifica ninguém.**
+`content/legal/identidade.ts` está preenchido: D M Tecnologia e Inovação Ltda,
+CNPJ 42.213.670/0001-36, endereço em Porto Alegre, encarregado David Melo,
+contato@fabricatech.co, foro Porto Alegre/RS. `IDENTIDADE_INCOMPLETA` é `false`,
+então o aviso de "texto não publicado" não aparece mais nas duas páginas.
 
-É uma edição, num arquivo, e nada mais depende dela.
+Isto era o que bloqueava a publicação. Não bloqueia mais.
 
-### J2 · Exclusão real de titular
+### J2 · Exclusão real de titular — **aberto**
 
 Hoje arquivar um cliente é **lógico**: a linha continua no banco e
 `findOrCreateCustomer` reencontra o arquivado pelo telefone. A política diz isso
@@ -117,30 +118,36 @@ junto.
 
 ---
 
-## Gestão da plataforma — não construída
+## Gestão da plataforma — A feita, B–E abertas
 
-Hoje não existe nenhuma superfície de dono: para saber quanto o negócio fatura ou
-por que um lojista reclamou, o caminho é `psql`. O plano abaixo é para **uma
+A Fase A existe. Para saber quanto o negócio fatura ou por que um lojista
+reclamou já não é preciso abrir o `psql`. O resto do plano abaixo é para **uma
 pessoa só** — você — e nasce auditado por padrão, porque a conta de administração
 é a mais perigosa do produto: ela enxerga a base de clientes de todas as lojas.
 
-**Ordem: A → B → D → C → E**, com uma exceção — se algo do jurídico bloquear o
-lançamento, C sobe para antes de D.
+**Ordem: ~~A~~ → B → D → C → E**, com uma exceção — se algo do jurídico bloquear
+o lançamento, C sobe para antes de D.
 
-### G-A · Ver
+### ~~G-A · Ver~~ — **feito**
 
 Responder "como está o negócio" e "o sistema está de pé" sem abrir o banco.
 
-| Entrega | Detalhe |
+| Entrega | Onde está |
 |---|---|
-| `platform_admins` + middleware + router | A fundação. Sem ela nada abaixo existe. |
-| `admin_audit_log` | Quem, qual ação, qual inquilino, quando, **motivo**. Motivo obrigatório em qualquer acesso a dado de cliente final. Append-only. |
-| Console `/admin` | Rota gateada, shell própria. Não reaproveita a navegação do lojista. |
-| Métricas de negócio | Contas, lojas, clientes, carimbos por dia, MRR, assinaturas por plano e status, conversão Grátis→pago, churn. SQL agregado, como o painel do lojista já faz. |
-| Saúde | Últimos eventos Stripe processados, erros de webhook, migração aplicada, latência do banco. |
+| `platform_admins` + middleware + router | `admin/require-platform-admin.ts` — responde **404, nunca 403**, a quem não é admin. Primeiro admin por `FIDELIDADE_PLATFORM_ADMIN_EMAIL`, no-op depois do primeiro. |
+| `admin_audit_log` | Append-only, com `UPDATE`/`DELETE` recusados no banco. Motivo obrigatório (`X-Admin-Reason`, 422 sem ele) em acesso a dado de cliente final. |
+| Console `/admin` | Shell própria, fora de `_app`, com `/admin`, `/admin/saude` e `/admin/auditoria`. |
+| Métricas de negócio | Contas, lojas, clientes, carimbos hoje/7 d/30 d, MRR, assinaturas por plano e status, conversão, churn. Dias no fuso `America/Sao_Paulo`, declarado na tela. |
+| Saúde | Eventos Stripe em 24 h, falhas de webhook, migração aplicada, latência do banco. |
 
-O MRR sai de `subscriptions` cruzado com o preço do `stripePriceId`,
-reaproveitando `billing/config.ts`, que já é a única leitora do mapa de preços.
+O MRR sai de `subscriptions` cruzado com `billing/config.ts`, a única leitora do
+mapa de preços. **Cuidado herdado daqui:** contar assinatura por `status` sem
+filtrar o plano conta conta Grátis como pagante — uma assinatura num preço fora
+do mapa é gravada como `(gratis, active)`. Os contadores filtram por plano pago;
+dois testes de integração seguram isso.
+
+Ficou de fora da Fase A, de propósito: reconciliar o MRR nominal com o número
+real da Stripe (desconto e cupom aplicados lá não aparecem aqui) — é fase D.
 
 ### G-B · Agir (suporte)
 

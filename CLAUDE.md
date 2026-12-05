@@ -4,9 +4,73 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Kaneo is a self-hosted project management platform built with simplicity and performance as core principles. The codebase is organized as a **pnpm monorepo** with TurboRepo.
+**This repository holds TWO products.** Read this section before anything else:
+almost every command, port and convention below belongs to the first one, and
+applying it to the second is the most common way to waste a session here.
+
+| | Kaneo | Vale Desconto |
+|---|---|---|
+| What it is | Self-hosted project management (the upstream project this repo was forked from) | A pt-BR SaaS that replaces the paper loyalty stamp-card |
+| Lives in | `apps/api`, `apps/web`, `apps/site`, `apps/docs`, `packages/*` | `apps/fidelidade-api`, `apps/fidelidade-web` |
+| Packages | `@kaneo/api`, `@kaneo/web`, … | `@fidelidade/api`, `@fidelidade/web` |
+| Ports | API 1337, web 5173 | API **1338**, web **5174** |
+| Database | `kaneo` (`DATABASE_URL`) | `fidelidade` (`FIDELIDADE_DATABASE_URL`) |
+| Tests | `tests/api`, `tests/api-integration` | `tests/fidelidade-api`, `tests/fidelidade-api-integration` |
+
+The two share the monorepo, the tooling and nothing else — separate databases,
+separate auth, separate ports. The repository is *named* Kaneo and the sections
+below still describe Kaneo, because the fork never renamed them.
+
+**When the work is Vale Desconto**, read `### Vale Desconto` below before
+touching anything, and do not modify `apps/api`, `apps/web`, `apps/site`,
+`apps/docs` or any `/i18n` directory. Those are upstream and carry pre-existing
+type errors that are not yours to fix.
 
 **Key Philosophy**: Features exist to solve real problems, not to impress. Avoid over-engineering - keep solutions simple and focused. Don't add features, refactoring, or improvements beyond what was asked.
+
+### Vale Desconto
+
+A loyalty-card SaaS for Brazilian shopkeepers (*lojistas*). The shopkeeper signs
+up and has an account; **the end customer has no account and no password** —
+they are identified by phone number and reach their card through an opaque
+token link (`/c/$token`). Interface strings are pt-BR.
+
+```bash
+pnpm --filter @fidelidade/api dev          # API on 1338 (tsx watch)
+pnpm --filter @fidelidade/web dev          # web on 5174 (vite)
+pnpm --filter @fidelidade/api test         # unit
+pnpm --filter @fidelidade/api test:integration   # needs Postgres; uses fidelidade_test
+pnpm --filter @fidelidade/web test         # web unit/component
+pnpm --filter @fidelidade/api --filter @fidelidade/web typecheck
+```
+
+Invariants that are easy to break and expensive to break:
+
+1. **Route registration order in `apps/fidelidade-api/src/index.ts` IS the
+   security boundary.** Everything registered before `api.use("*", …)` (the auth
+   gate) is unauthenticated: `/health`, `/auth/*`, `/stripe/webhook` and
+   `/public/*`. A new route added above that line is public whether or not you
+   meant it to be. Check the line number, not the comment.
+2. **Nothing may read the request body before `/stripe/webhook`.** Signature
+   verification needs the raw bytes; a JSON parse and re-serialise upstream
+   breaks every signature.
+3. **The admin console answers 404, never 403**, to a non-admin. A 403 confirms
+   that the console exists and that this path is the way in.
+4. **Any admin read of end-customer data requires a reason** (`X-Admin-Reason`),
+   and it is written to an append-only audit log. This is an LGPD obligation,
+   not a nicety.
+5. **Prices are resolved server-side.** The client sends a plan id and an
+   interval, never an amount. `PLAN_PRICE_CENTS` in the API's `billing/config.ts`
+   is the enforcing copy; the catalogue in the web app is display only.
+6. **`vite build` does not check types.** The CI `typecheck` job is what catches
+   a broken type — run it before assuming a green build means anything.
+
+UI conventions differ from Kaneo's: coss/Base UI primitives (the `render` prop,
+not `asChild`), `toastManager` from `@/lib/toast` (not sonner directly), `cn`
+from `@/lib/cn`, and **no i18next** — strings live in `src/lib/copy.ts`.
+
+`routeTree.gen.ts` is generated. Add a file under `src/routes/` and let the dev
+server or the build regenerate it; do not hand-edit it.
 
 ## Development Commands
 
@@ -67,14 +131,22 @@ pnpm --filter @kaneo/web lint
 ```
 kaneo/
 ├── apps/
-│   ├── api/          # Backend API (Hono/Node.js/PostgreSQL)
-│   ├── web/          # Frontend app (React/Vite/TanStack)
-│   └── docs/         # Documentation site (Next.js)
+│   ├── api/              # Kaneo backend API (Hono/Node.js/PostgreSQL)
+│   ├── web/              # Kaneo frontend app (React/Vite/TanStack)
+│   ├── site/             # Kaneo marketing site (Next.js)
+│   ├── docs/             # Kaneo documentation site (Next.js)
+│   ├── fidelidade-api/   # Vale Desconto backend API — SEPARATE product
+│   └── fidelidade-web/   # Vale Desconto frontend — SEPARATE product
 ├── packages/
-│   ├── email/        # Email utilities
-│   ├── libs/         # Shared libraries
+│   ├── email/            # Email utilities
+│   ├── libs/             # Shared libraries
+│   ├── mcp/              # MCP server
+│   ├── permissions/      # Shared permission logic
 │   └── typescript-config/  # TypeScript configurations
-└── charts/           # Kubernetes Helm charts
+├── tests/
+│   ├── api/ · api-integration/                    # Kaneo
+│   └── fidelidade-api/ · fidelidade-api-integration/  # Vale Desconto
+└── charts/               # Kubernetes Helm charts
 ```
 
 ### Technology Stack
