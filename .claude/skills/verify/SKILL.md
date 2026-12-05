@@ -1,9 +1,15 @@
 ---
 name: verify
-description: Build/launch/drive recipe for verifying Kaneo changes end-to-end on a local dev instance
+description: Build/launch/drive recipe for verifying Kaneo changes (apps/api + apps/web) end-to-end on a local dev instance. For Vale Desconto (apps/fidelidade-*) use the `verify-fidelidade` skill instead.
 ---
 
 # Verifying Kaneo changes
+
+> **This is the Kaneo recipe** — ports 1337/5173, database `kaneo`, `apps/api`
+> and `apps/web`. This monorepo also holds **Vale Desconto**
+> (`apps/fidelidade-api`, `apps/fidelidade-web`), which runs on 1338/5174 with
+> its own database. For that product use `verify-fidelidade`; none of the
+> commands below apply to it.
 
 ## Launch
 
